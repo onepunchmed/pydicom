@@ -2,6 +2,7 @@
 """Tests for the pixels.processing module."""
 
 import os
+import warnings
 from struct import unpack, pack
 
 import pytest
@@ -2194,6 +2195,37 @@ class TestApplyPresentationLUT:
         )
         for (y, x), result in zip(coords, results):
             assert out[y, x] == result
+
+    def test_sequence_maximum_uses_last_entry(self):
+        """Test the maximum input value is mapped to the last LUT entry"""
+        ds = Dataset()
+        ds.PresentationLUTSequence = [Dataset()]
+        seq = ds.PresentationLUTSequence
+        seq[0].LUTDescriptor = [4096, 0, 12]
+        seq[0].LUTData = list(range(4096))
+        seq[0]["LUTData"].VR = "US"
+
+        # Previously, floating point rounding mapped the maximum to entry 4094
+        for maximum in (1, 8, 36, 134, 4097, 65535):
+            arr = np.asarray([0, maximum], dtype="<u2")
+            out = apply_presentation_lut(arr, ds)
+            assert out.tolist() == [0, 4095]
+
+    def test_sequence_uniform_input(self):
+        """Test uniform input is mapped to the first LUT entry"""
+        ds = Dataset()
+        ds.PresentationLUTSequence = [Dataset()]
+        seq = ds.PresentationLUTSequence
+        seq[0].LUTDescriptor = [256, 0, 8]
+        seq[0].LUTData = list(range(255, -1, -1))
+        seq[0]["LUTData"].VR = "US"
+
+        arr = np.full((2, 2), 100, dtype="<u2")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            out = apply_presentation_lut(arr, ds)
+
+        assert np.array_equal(out, np.full((2, 2), 255, dtype="<u2"))
 
 
 @pytest.mark.skipif(not TEST_CMS, reason="Numpy or PIL are not available")

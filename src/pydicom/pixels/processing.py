@@ -525,9 +525,15 @@ def apply_presentation_lut(arr: "np.ndarray", ds: "Dataset") -> "np.ndarray":
             np.right_shift(lut, bit_shift, out=lut)
 
         # Linearly scale `arr` to quantize it to `nr_entries` values
-        arr = arr.astype("<f4")
+        #   Multiply before dividing so the maximum input value maps exactly
+        #   to the last LUT entry, and avoid dividing by zero when all the
+        #   input values are the same
+        arr = arr.astype("<f8")
         arr -= arr.min()
-        arr /= arr.max() / (nr_entries - 1)
+        if (arr_max := arr.max()) > 0:
+            arr *= nr_entries - 1
+            arr /= arr_max
+
         arr = arr.astype("<u2")
 
         return cast("np.ndarray", lut[arr])
